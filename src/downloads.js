@@ -1,7 +1,11 @@
-const isAttachmentDownloadUrl = (url) => {
-    return typeof url === 'string' &&
-        url.startsWith('https://chat.google.com/') &&
-        url.includes('get_attachment_url?url_type=DOWNLOAD_URL');
+const { parseWebUrl } = require("./navigationPolicy");
+
+const isAttachmentDownloadUrl = (value) => {
+    const url = parseWebUrl(value);
+    return url?.origin === "https://chat.google.com" &&
+        url.pathname.endsWith("/get_attachment_url") &&
+        url.searchParams.getAll("url_type").length === 1 &&
+        url.searchParams.get("url_type") === "DOWNLOAD_URL";
 };
 
 const startAttachmentDownload = (webContents, url) => {

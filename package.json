@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:notifications:electron": "node scripts/notification-smoke.cjs",
+    "test:navigation:electron": "node scripts/navigation-smoke.cjs",
     "start": "electron .",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
