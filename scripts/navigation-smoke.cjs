@@ -52,20 +52,23 @@ function installFixtures() {
         });
     `);
 
+    const attachment = "https://chat.google.com/u/0/get_attachment_url?id=1&url_type=DOWNLOAD_URL";
+    const savePath = path.join(profile, "fixture.txt");
     const idp = "https://idp.example.test/start";
     const mfa = "https://mfa.example.test/signin/step";
     const acs = "https://www.google.com/a/example.test/acs";
     app.on("ready", () => {
         const ses = session.defaultSession;
         ses.registerPreloadScript({ type: "frame", filePath: fixture });
-        ses.on("will-download", (event, item) => {
-            downloads.push(item.getURL());
-            event.preventDefault();
+        ses.on("will-download", (_event, item) => {
+            const url = item.getURL();
+            item.setSavePath(savePath);
+            item.once("done", (_event, state) => downloads.push({ url, state }));
         });
         const handle = async (request) => {
             requests.push({ url: request.url, method: request.method, body: await request.text() });
             if (request.url === idp) return Response.redirect(mfa);
-            if (request.url.includes("get_attachment_url")) {
+            if (request.url === attachment) {
                 return new Response("fixture", { headers: { "Content-Disposition": "attachment; filename=fixture.txt" } });
             }
             return new Response("<!doctype html><title>Navigation fixture</title><body></body>",
@@ -115,15 +118,27 @@ function installFixtures() {
         await waitFor("Meet", () => opened.length === 2);
         assert.deepEqual(opened, [meet, meet]);
 
-        const attachment = "https://chat.google.com/u/0/get_attachment_url?id=1&url_type=DOWNLOAD_URL";
         await click(attachment, "_blank");
         await waitFor("attachment", () => downloads.length === 1);
-        assert.deepEqual(downloads, [attachment]);
+        assert.deepEqual(downloads, [{ url: attachment, state: "completed" }]);
+        assert.equal(fs.readFileSync(savePath, "utf8"), "fixture");
         assert.equal(BrowserWindow.getAllWindows().length, 1);
         assert.equal(contents.getURL(), first);
 
         await click("https://chat.google.com/room/next", "_blank");
         await loaded("https://chat.google.com/room/next");
+        const wrappedChat = "https://mail.google.com/chat/u/0#room/wrapped";
+        await click("https://www.google.com/url?q=" + encodeURIComponent(wrappedChat));
+        await loaded(wrappedChat);
+
+        await click(idp, "_blank");
+        const popup = () => BrowserWindow.getAllWindows().find((win) => win !== window);
+        await waitFor("provider popup", () => popup()?.webContents.getURL() === mfa);
+        const childPrefs = popup().webContents.getLastWebPreferences();
+        assert.ok(childPrefs.sandbox && childPrefs.contextIsolation && !childPrefs.nodeIntegration);
+        popup().destroy();
+        assert.equal(contents.getURL(), wrappedChat);
+
         await click("https://accounts.google.com/ServiceLogin");
         await loaded("https://accounts.google.com/ServiceLogin");
         await click(idp);
@@ -137,8 +152,10 @@ function installFixtures() {
         }`);
         await loaded(acs);
         assert.deepEqual(requests.find((r) => r.url === acs), { url: acs, method: "POST", body: "fixture=preserved" });
+        await click(first);
+        await loaded(first);
         app.emit("second-instance", {}, ["gchat://untrusted.example.test/"]);
-        assert.equal(contents.getURL(), acs);
+        assert.equal(contents.getURL(), first);
         app.emit("second-instance", {}, ["gchat://chat.google.com/room/final?x=a%26b#last"]);
         await loaded("https://chat.google.com/room/final?x=a%26b#last");
         assert.ok(!requests.some(({ url }) => url.includes("untrusted.example.test")));
@@ -157,7 +174,7 @@ function installFixtures() {
         assert.equal(contents.getURL(), meet);
         assert.deepEqual(opened, [meet, meet]);
         assert.equal(BrowserWindow.getAllWindows().length, 1);
-        console.log("PASS: Electron", process.versions.electron, "package entry, deep links, IPC, Meet, Chat, download dispatch, SSO POST, menu routing (synthetic)");
+        console.log("PASS: Electron", process.versions.electron, "package entry, deep links, IPC, Meet, Chat, attachment contents, SSO POST, menu routing (synthetic)");
         app.exit(0);
     };
     app.whenReady().then(check).catch((error) => { console.error(error); app.exit(1); });

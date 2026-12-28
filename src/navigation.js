@@ -22,7 +22,9 @@ const openExternal = async (href, useXdgOpen, shell) => {
     }
 };
 
-const initializeNavigation = (window, { openInside, useXdgOpen, showChat, shell, providers = process.env.NO_REDIRECT_URL }) => {
+const initializeNavigation = (window, {
+    openInside, useXdgOpen, showChat, shell, providers = process.env.NO_REDIRECT_URL
+}) => {
     const main = window.webContents;
     const isInternal = createInternalMatcher(providers);
     const load = (href) => { void window.loadURL(href).catch(() => {}); };
@@ -35,8 +37,10 @@ const initializeNavigation = (window, { openInside, useXdgOpen, showChat, shell,
         const fromChat = contents === main && trustedChatFrame(main.mainFrame) &&
             (!initiator || trustedChatFrame(initiator));
         if (fromChat && startAttachmentDownload(main, href)) return false;
-        if (fromChat && source === "popup" && isChatNavigation(href)) {
-            showChat();
+        // A wrapped Chat link should load the conversation directly, even
+        // when it targeted the current tab. Leave direct requests untouched.
+        if (fromChat && isChatNavigation(href) && (source === "popup" || !isChatNavigation(value))) {
+            if (source === "popup") showChat();
             load(href);
             return false;
         }
@@ -62,7 +66,7 @@ const initializeNavigation = (window, { openInside, useXdgOpen, showChat, shell,
         contents.on("will-redirect", (event) => {
             if (!event.isMainFrame) return;
             // Do not hand a server redirect (possibly part of a login) to the OS.
-            const url = parseWebUrl(event.url);
+            const url = resolveLink(event.url);
             if (!url || (!openInside() && !isInternal(url))) event.preventDefault();
         });
         contents.setWindowOpenHandler(({ url }) => ({

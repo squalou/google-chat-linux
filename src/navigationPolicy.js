@@ -48,7 +48,9 @@ const isGoogleSignIn = (url) => {
 const parseProvider = (entry) => {
     const value = entry.trim();
     if (!value || /[?#*@\s\\]/.test(value)) return null;
-    const url = parseWebUrl(value.includes("://") ? value : "https://" + value);
+    // Never let a mistyped path broaden a provider rule to its whole origin.
+    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(value)) return null;
+    const url = parseWebUrl(/^[a-z][\w+.-]*:\//i.test(value) ? value : "https://" + value);
     if (!url || url.hostname.startsWith(".") || url.hostname.includes("..")) return null;
     return { origin: url.origin, path: url.pathname.replace(/\/$/, "") };
 };

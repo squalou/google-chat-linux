@@ -112,3 +112,24 @@ test("xdg-open receives a single argument with shell processing off", { skip: pr
     assert.equal(run.mock.callCount(), 1);
     assert.deepEqual(run.mock.calls[0].arguments.slice(0, 3), ["xdg-open", [url], { shell: false }]);
 });
+
+test("wrapped Chat links navigate directly and raw sign-in requests keep their original method", () => {
+    const { calls, navigate } = fixture();
+    assert.equal(navigate("https://www.google.com/url?q=" + encodeURIComponent(chat)), false);
+    assert.ok(navigate(chat));
+    assert.ok(navigate("https://accounts.google.com/ServiceLogin"));
+    assert.deepEqual(calls, [["load", chat]]);
+});
+
+test("allowed popup windows inherit navigation checks without gaining main window privileges", () => {
+    const { contents, calls, settings } = fixture();
+    const child = Object.assign(new EventEmitter(), {
+        setWindowOpenHandler(handler) { this.open = handler; }
+    });
+    contents.emit("did-create-window", { webContents: child });
+    assert.equal(child.open({ url: meet }).action, "deny");
+    assert.equal(child.open({ url: "https://idp.example.test/mfa" }).action, "allow");
+    settings.inside = true;
+    assert.equal(child.open({ url: "about:blank" }).action, "deny");
+    assert.deepEqual(calls, []);
+});

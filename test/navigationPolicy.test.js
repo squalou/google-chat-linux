@@ -57,7 +57,8 @@ test("recognizes Chat, Google sign-in and both generations of Workspace SAML cal
 test("NO_REDIRECT_URL matches exact origins and path segments across a provider chain", () => {
     const internal = createInternalMatcher(" , idp.example.test, https://MFA.example.test:8443/login/," +
         "sso.example.test/cas,http://localhost:9000,*.example.test,https://user@ignored.test," +
-        "https://ignored.test/?a=1,ftp://ignored.test,https://ignored.test/#a,");
+        "https://ignored.test/?a=1,ftp://ignored.test,https://ignored.test/#a," +
+        "ignored.test/signin/..,ignored.test/login/%2e%2e,");
     for (const url of [
         "https://idp.example.test/start", "https://mfa.example.test:8443/login",
         "https://mfa.example.test:8443/login/more?next=x#step", "https://sso.example.test/cas",
