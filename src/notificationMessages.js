@@ -56,7 +56,7 @@ const NOTIFICATION_LANGUAGE_OPTIONS = Object.freeze([
 ]);
 
 const normalizeNotificationLanguage = (language) => {
-    return MESSAGES[language] ? language : NOTIFICATION_LANGUAGES.ENGLISH;
+    return typeof language === "string" && Object.hasOwn(MESSAGES, language) ? language : NOTIFICATION_LANGUAGES.ENGLISH;
 };
 
 const getNotificationMessages = (language) => {
