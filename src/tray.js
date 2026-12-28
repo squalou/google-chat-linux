@@ -50,10 +50,6 @@ const buildContextMenu = () => {
     systemTrayIcon.setToolTip(process.title);
     systemTrayIcon.setTitle(process.title);
 
-    systemTrayIcon.on("click", () => {
-        onSystemTrayIconClicked();
-    });
-
     return systemTrayIcon;
 }
 
@@ -69,6 +65,12 @@ const initializeTray = (windowObj) => {
         systemTrayIcon = new Tray(null);
     }
     mainWindow = windowObj;
+    const tray = systemTrayIcon;
+    tray.on("click", onSystemTrayIconClicked);
+    windowObj.once("closed", () => {
+        tray.off("click", onSystemTrayIconClicked);
+        tray.destroy();
+    });
     return buildContextMenu();
 
 };

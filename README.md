@@ -492,9 +492,29 @@ npm run container:build:rpm
 
 In the end you'll end up with .rpm file in `dist/`. Run for instance `sudo dnf install dist/google-chat-linux*.rpm`.
 
+## Keyboard shortcuts
+
+These shortcuts work while the main Chat window has focus. Switching to
+another app leaves its shortcuts available.
+
+- **Alt+Left** and **Alt+Right** move back and forward in Chat history.
+- **Ctrl+Plus** (or **Ctrl+=**) and **Ctrl+Minus** zoom from 50% to 300% in
+  steps of 10 percentage points. The numeric keypad works too. Use Command
+  instead of Ctrl on macOS.
+
+Use **Menu → Disable alt left/right shortcuts (restart)** to turn off both
+navigation and zoom shortcuts (`enableKeyboardShortcuts`).
+
+Run `npm test` for unit tests. For a check with Electron and a temporary profile,
+run `node scripts/desktop-smoke.cjs` in a graphical session or
+`xvfb-run -a node scripts/desktop-smoke.cjs` on X11. The test uses local pages,
+synthetic key events and tray clicks. It requires no Google account.
+
 ## Systray Support
 
-**Note** : from 0.5 on, electron 9 bring back Tray integration BUT "click" events are ignored.
+Where the desktop forwards tray clicks, one click shows a hidden, minimized
+or unfocused Chat window, or hides the focused window. If the desktop ignores
+clicks, use **Show/Hide** in the tray menu.
 
 ### Workaround for the tray 'click' event
 

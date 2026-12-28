@@ -1,61 +1,60 @@
-const { globalShortcut } = require("electron");
-let mainWindow;
+const registered = new WeakSet();
+const MIN_ZOOM_PERCENT = 50;
+const MAX_ZOOM_PERCENT = 300;
+const ZOOM_STEP_PERCENT = 10;
 
-const goBack = () => {
-    if (mainWindow.webContents.canGoBack()) {
-        mainWindow.webContents.goBack();
-    }
-}
+const zoomDirection = (input) => {
+    const commandOrControl = process.platform === "darwin"
+        ? input.meta && !input.control
+        : input.control && !input.meta;
+    if (!commandOrControl || input.alt) return 0;
 
-const goForward = () => {
-    if (mainWindow.webContents.canGoForward()) {
-        mainWindow.webContents.goForward();
-    }
-}
-
-const zoomIn = () => {
-  const currentZoom = mainWindow.webContents.getZoomFactor();
-  mainWindow.webContents.setZoomFactor(currentZoom + 0.1);
+    // Prefer the layout's character. The physical US Minus key can produce e.g. ß.
+    const key = input.key && input.key !== "Unidentified" ? input.key : input.code;
+    if (["+", "=", "Equal", "NumpadAdd"].includes(key)) return 1;
+    if (["-", "Minus", "NumpadSubtract"].includes(key)) return -1;
+    return 0;
 };
 
-const zoomOut = () => {
-  const currentZoom = mainWindow.webContents.getZoomFactor();
-  mainWindow.webContents.setZoomFactor(currentZoom - 0.1);
+const handleShortcut = (event, input, contents) => {
+    if (input.alt && !input.control && !input.meta && !input.shift) {
+        const history = contents.navigationHistory;
+        if (input.key === "ArrowLeft" && history.canGoBack()) {
+            event.preventDefault();
+            history.goBack();
+        } else if (input.key === "ArrowRight" && history.canGoForward()) {
+            event.preventDefault();
+            history.goForward();
+        }
+        return;
+    }
+
+    const direction = zoomDirection(input);
+    if (!direction) return;
+    event.preventDefault();
+    // Work in whole percentages to avoid drift across repeated zoom changes.
+    const current = Math.round(contents.getZoomFactor() * 100);
+    const next = Math.max(MIN_ZOOM_PERCENT, Math.min(MAX_ZOOM_PERCENT, current + direction * ZOOM_STEP_PERCENT));
+    if (next !== current) contents.setZoomFactor(next / 100);
 };
 
 const registerKeyboardShortcuts = (windowObj) => {
-    mainWindow = windowObj;
+    if (windowObj.isDestroyed()) return;
+    const contents = windowObj.webContents;
+    if (contents.isDestroyed() || registered.has(contents)) return;
 
-    globalShortcut.register("Alt+Right", () => {
-        goForward();
-    });
+    const onInput = (event, input) => {
+        if (input.type !== "keyDown" || input.isAutoRepeat || input.isComposing) return;
+        if (!windowObj.isFocused() || !contents.isFocused()) return;
+        handleShortcut(event, input, contents);
+    };
 
-    globalShortcut.register("Alt+Left", () => {
-        goBack();
-    });
-
-    // Handle different keyboard layouts for zoom-in and zoom-out
-    // for example: on some layouts,
-    // the "+" key may be represented as "Shift+=" and in some other just as "+"
-    mainWindow.webContents.on("before-input-event", (event, input) => {
-        const isMac = process.platform === "darwin";
-        const commandOrControl = isMac ? input.meta : input.control;
-        const isZoomInShortcut = (commandOrControl && input.key === "+");
-        const isZoomOutShortcut = (commandOrControl && input.key === "-");
-
-        if (isZoomInShortcut) {
-            zoomIn();
-            event.preventDefault();
-            return
-        }
-        if (isZoomOutShortcut) {
-            zoomOut();
-            event.preventDefault();
-            return
-        }
+    registered.add(contents);
+    contents.on("before-input-event", onInput);
+    contents.once("destroyed", () => {
+        contents.off("before-input-event", onInput);
+        registered.delete(contents);
     });
 };
 
-module.exports = {
-    "registerKeyboardShortcuts": registerKeyboardShortcuts
-}
+module.exports = { registerKeyboardShortcuts };

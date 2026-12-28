@@ -1,11 +1,11 @@
-const { app, Tray } = require('electron');
+const { app } = require('electron');
 const WindowManager = require('./window');
 const TrayManager = require('./tray');
 const KeyboardManager = require('./keyboard');
 const ConfigManager = require('./configs');
 const ContextMenu = require('./contextmenu');
 const applicationVersion = require('./../package.json').version;
-let mainWindow, systemTrayIcon, config, contextMenu;
+let mainWindow;
 
 process.env.NODE_OPTIONS = "--no-force-async-hooks-checks";
 process.env.GTK_USE_PORTAL = 1;
@@ -16,19 +16,16 @@ console.log('Node.js runtime version:', process.version);
 console.log('runtime platform : ', process.platform);
 
 const initialize = () => {
+    // Both ready and activate can fire for the same window.
+    if (mainWindow) return;
     app.allowRendererProcessReuse = true;
-    config = ConfigManager.loadConfigs();
+    const config = ConfigManager.loadConfigs();
 
-    if (!mainWindow) {
-        mainWindow = WindowManager.initializeWindow(config);
-    }
+    mainWindow = WindowManager.initializeWindow(config);
+    ContextMenu.initializeContextMenu(mainWindow);
 
-    if (!contextMenu) {
-        contextMenu = ContextMenu.initializeContextMenu(mainWindow);
-    }
-
-    if (!systemTrayIcon && config.useTray) {
-        systemTrayIcon = TrayManager.initializeTray(mainWindow);
+    if (config.useTray) {
+        TrayManager.initializeTray(mainWindow);
     }
 
     if (WindowManager.getEnableKeyboardShortcuts()) {
