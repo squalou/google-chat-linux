@@ -30,3 +30,14 @@ test("does not start a download for a regular Chat URL", () => {
 
     assert.equal(startAttachmentDownload(webContents, "https://chat.google.com/room/abc"), false);
 });
+
+test("matches the attachment endpoint and a single download type, independent of order", () => {
+    assert.ok(isAttachmentDownloadUrl("https://chat.google.com/u/0/api/get_attachment_url?id=1&url_type=DOWNLOAD_URL"));
+    for (const url of [
+        "https://chat.google.com/room?next=get_attachment_url?url_type=DOWNLOAD_URL",
+        "https://chat.google.com/not_get_attachment_url?url_type=DOWNLOAD_URL",
+        "https://chat.google.com/get_attachment_url?url_type=DOWNLOAD_URL_OTHER",
+        attachmentUrl + "&url_type=VIEW", attachmentUrl.replace(".com/", ".com.example.test/"),
+        attachmentUrl.replace("https:", "http:")
+    ]) assert.equal(isAttachmentDownloadUrl(url), false, url);
+});

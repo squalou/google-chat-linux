@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Menu, powerMonitor } = require("electron");
+const { app, BrowserWindow, shell, Menu, powerMonitor } = require("electron");
 const path = require("path");
 const pathsManifest = require("./paths");
 const { platform } = require("process");
@@ -6,17 +6,14 @@ const { execFileSync } = require("child_process");
 const ConfigManager = require("./configs");
 const NotificationManager = require("./notifications");
 const { initializeNotificationSession } = require("./notificationSession");
-const { isChatNavigation } = require("./notificationPolicy");
+const { initializeNavigation } = require("./navigation");
+const { getChatDeepLink } = require("./navigationPolicy");
 const { NOTIFICATION_DURATION_OPTIONS, normalizeNotificationDuration } = require("./notificationDuration");
 const {
     NOTIFICATION_LANGUAGES,
     NOTIFICATION_LANGUAGE_OPTIONS,
     normalizeNotificationLanguage
 } = require("./notificationMessages");
-const {
-    isAttachmentDownloadUrl,
-    startAttachmentDownload
-} = require("./downloads");
 const { shouldQuitOnWindowClose } = require("./windowClosePolicy");
 
 const DEFAULT_ICONS = 'default'
@@ -36,63 +33,6 @@ let enableNativeNotifications = true;
 let showNotificationPreview = true;
 let notificationPreviewDurationSeconds = 0;
 let notificationGenericDurationSeconds = 0;
-
-const noRedirectUrlArrayHardcoded = ["accounts/SetOSID?authuser=0&continue=https%3A%2F%2Fchat.google.com"
-    , "accounts.google.com"
-    , "accounts.youtube.com"
-    , "mail.google.com/ServiceLogin"
-    , "mail.google.com/chat"
-    , "https://chat.google.com/"
-];
-
-const dirty_start_redirect_url = 'https://www.google.com/url?';
-const dirty_end_redirect_url_array = ['&source=chat&', '&uct=', '&usg='];
-
-let urlNotRedirectedTmp;
-if (process.env.NO_REDIRECT_URL) {
-    urlNotRedirectedTmp = noRedirectUrlArrayHardcoded.concat(process.env.NO_REDIRECT_URL.toString().split(","));
-} else {
-    urlNotRedirectedTmp = noRedirectUrlArrayHardcoded;
-}
-const urlNotRedirected = urlNotRedirectedTmp;
-console.log("not redirected urls:");
-console.log(urlNotRedirected);
-
-const clean_url = (url) => {
-    //console.log("cleaning url "+url);
-    init_url = url;
-    try {
-        if (url.startsWith(dirty_start_redirect_url)) {
-            url = url.substr(dirty_start_redirect_url.length);
-            // now that initial dirt is away, there are still chars to remove. Find first http string and remove what's before
-            ht = url.indexOf('http');
-            url = url.substr(ht);
-        }
-        //console.log("cleaning url step 1 "+url);
-        dirty_end_redirect_url_array.forEach(d => {
-            e = url.indexOf(d);
-            if (e > 0) {
-                url = url.substr(0, e);
-            }
-        })
-        url = decodeURIComponent(url);
-        //console.log("cleaning url step 2 "+url);
-
-        if (url=="about:blank") url = "http://about:blank"
-
-        console.log("cleaning url from " + init_url + " to " + url);
-        return url;
-    }
-    catch (e) {
-        console.log("error while cleaning url " + url + "\n" + e);
-        return init_url;
-    }
-}
-
-ipcMain.on('open-link', (evt, href) => {
-    href = clean_url(href);
-    shell.openExternal(href);
-});
 
 const setIsQuitting = (b) => {
     isQuitting = b;
@@ -316,48 +256,6 @@ const getExtraOptions = () => {
     };
 }
 
-const doNotRedirect = (url) => {
-    return urlNotRedirected.some((e) => url.includes(e));
-}
-
-const meetOrHuddleUrl = (url) => {
-    var isMeetOrHuddle =  (url.startsWith("https://meet.google.com/") && url.indexOf("MeetingsUi")>-1) || (url.startsWith("https://play.google.com/"));
-    console.log("is it a meet url : " + isMeetOrHuddle);
-    console.log(url)
-    return isMeetOrHuddle;
-}
-
-const handleRedirect = (e, url) => {
-    // return true if redirect was trapped here, else false, in order to continue with 'default' behaviour (useful for download attachements)
-    //
-    // leave redirect for double auth mechanism, trap crappy blocked url link
-    console.log(url)
-    console.log(e)
-    var handled = false;
-    // if (meetOrHuddleUrl(url)){
-    //     handled = false;
-    // } else 
-    if (e !== undefined && url.includes("about:blank")) {
-        handled = true;
-        e.preventDefault();
-    } else if ( url.includes("about:blank") || (!isAttachmentDownloadUrl(url) && !openUrlInside && !doNotRedirect(url))) {
-        handled = true;
-        url = clean_url(url);
-        if (process.platform === 'linux' && getUseXdgOpen()) {
-            require('child_process').exec('xdg-open ' + url);
-        } else {
-            shell.openExternal(url);
-        }
-        if (e !== undefined) e.preventDefault();
-    }
-    return handled;
-};
-
-const getURL = (commandLine) => {
-    const foundItem = commandLine.find(item => item.startsWith('gchat://'));
-    return foundItem ? foundItem.replace('gchat://', 'https://') : null;
-};
-
 const initializeWindow = (config) => {
     const gotTheLock = app.requestSingleInstanceLock(undefined)
     if (!gotTheLock) {
@@ -369,9 +267,9 @@ const initializeWindow = (config) => {
                 if (mainWindow.isMinimized()) { mainWindow.restore() }
                 mainWindow.show()
                 mainWindow.focus()
-                const url = getURL(commandLine)
+                const url = getChatDeepLink(commandLine)
                 if (url) {
-                    mainWindow.loadURL(url)
+                    void mainWindow.loadURL(url).catch(() => {});
                 }
             }
         })
@@ -408,11 +306,13 @@ const initializeWindow = (config) => {
     //     mainWindow?.hide() //This is enough to hide the dock icon on `linux`
     //     if (! config.startHidden) mainWindow.show()
     // }
-    let url = getURL(process.argv)
-    if (!url) {
-        url = extraOptions.url
-    }
-    mainWindow.loadURL(url);
+    initializeNavigation(mainWindow, {
+        openInside: getOpenUrlInside,
+        useXdgOpen: getUseXdgOpen,
+        showChat: () => NotificationManager.showMainWindow(),
+        shell
+    });
+    void mainWindow.loadURL(getChatDeepLink(process.argv) || extraOptions.url).catch(() => {});
 
     if (config.languages !== undefined) {
         const ses = mainWindow.webContents.session
@@ -472,25 +372,6 @@ const initializeWindow = (config) => {
             } else {
                 mainWindow.hide();
             }
-        }
-    });
-
-    mainWindow.webContents.on('will-navigate', handleRedirect);
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-        if (startAttachmentDownload(mainWindow.webContents, url)) {
-            return { action: 'deny' };
-        }
-
-        if (isChatNavigation(url)) {
-            NotificationManager.showMainWindow();
-            void mainWindow.loadURL(url).catch(() => {});
-            return { action: 'deny' };
-        }
-
-        if (handleRedirect(undefined, url)){
-            return { action: 'deny' };
-        } else {
-            return { action: 'allow' };
         }
     });
 

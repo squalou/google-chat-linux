@@ -159,7 +159,21 @@ Note: If navigating to Google Chat opens Google Chat web UI the user script mana
 
 Note: If navigating to Google Chat opens landing page that says "Launching Google Chat Alt" but web browser doesn't ask to open the link in the application, verify if you have installed Google Chat Alt. Running `gio mime x-scheme-handler/gchat` should display `google-chat-linux.desktop` as a default application.
 
-On technical level this functionality works in following way: Google Chat Alt uses [XDG Desktop file to claim to support URI scheme](https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html#uri-schemes-handling) gchat://. No browser is able to handle this (made up) URI scheme but we use this to pass URI to the app. App looks for URI with this scheme and if found, it replaces gchat:// with https:// and navigates to that address. This should work for channel and direct message links out of box.
+The [desktop file](https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html#uri-schemes-handling)
+registers `gchat://`. At startup and on subsequent launches the app accepts
+`gchat://chat.google.com/…` and `gchat://mail.google.com/chat/…`. It opens the
+corresponding HTTPS address and preserves the query and fragment.
+
+Chat conversations reuse the main window. Meet and other HTTP(S) links open
+in the default browser unless you turn off **Advanced → Open URLs in external
+default browser**. Other schemes are ignored. Chat attachment downloads stay
+in the app.
+
+Run `npm run test:navigation:electron` in a graphical session or under Xvfb to
+check navigation. It runs `electron .` with a temporary profile, synthetic
+pages and stubbed external launchers. It checks a simulated SSO form POST
+and the downloaded fixture file. Live Google and provider sign-in still need
+manual verification.
 
 ## Wayland support
 
@@ -355,13 +369,27 @@ Troubleshooting
 
 After first run, quit, then edit $HOME/.config/google-hangouts-chat-linux.json, add "languages": ["fr","en-US"] in the json to override default OS locale.
 
-## auth with third party provider
+## Sign in with a third-party provider
 
-If your login redirects to some OAuth provider (other than Google), login may fail.
+Google sign-in and [Workspace SAML callbacks](https://docs.cloud.google.com/architecture/identity/single-sign-on)
+stay in the app so the browser can submit forms in the same session. For
+federated login, list every provider and MFA host used for top-level navigation
+or redirects in `NO_REDIRECT_URL` before starting the app. For example, set
 
-In Menu (Alt, or systray right click), choose `use third party auth mode`. Login should work but you loose some features (systray related). Use the same menu after login to restore normal mode. Repeat anytime login is required.
+```sh
+export NO_REDIRECT_URL='sso.example.org,https://mfa.example.org:8443/login'
+```
 
-**NEW** Since 5.21.19-1 you can also set `NO_REDIRECT_URL` environment variable to the url (or a comma separated list of urls) of the OAuth provider.
+Comma-separated hostnames still work and default to HTTPS. Full HTTP(S) URLs
+match the exact scheme, host and port. An optional path matches that path and
+its descendants, so `/login` covers `/login/step` but excludes `/login-old`.
+Replace old substring rules with specific hosts or paths. Empty entries,
+wildcards, credentials, queries and fragments in rules are ignored. These
+settings only control navigation. They grant no IPC or deep link access.
+
+If the provider chain is unknown, choose **Menu → Use third party auth mode**
+to temporarily keep web links in the app. After signing in, choose **Back to
+regular mode after auth**. Each change restarts the app.
 
 ## Freeze ?
 
