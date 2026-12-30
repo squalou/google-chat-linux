@@ -121,6 +121,27 @@ hidden/minimized windows, muted conversations and Do Not Disturb. Synthetic test
 do not establish which notification API the current Google Chat deployment uses
 or prove desktop delivery of real messages.
 
+## Settings and recovery
+
+The app reads `google-hangouts-chat-linux.json` from Electron's app data directory
+(`$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows). A missing file
+uses defaults until the first save, usually a menu change or **Quit**. Settings
+must form a JSON object. Invalid individual options fall back independently.
+Updates preserve unknown top-level keys. Only `x`, `y`, `width` and `height` in
+`bounds` are used for window geometry.
+
+If the file cannot be read at startup, contains broken JSON or has the wrong
+top-level type, the app leaves it in place and runs with temporary defaults.
+Changes in that session will be lost on quit. Check the terminal diagnostic,
+quit the app, copy the original to a safe location, then fix its permissions or
+contents, or restore a known good copy. Restart to enable saving again.
+
+Each save writes and syncs a private temporary file in the same directory before
+atomically replacing the profile. A failed write or rename leaves the last saved
+file intact. An interruption may leave a `.tmp` file that the app ignores.
+After a successful save, rolling back settings requires your own earlier copy.
+Restore it while the app is closed.
+
 ## Custom CSS
 
 To inject custom CSS, create a file called `custom.css` in `~/.config/google-chat-linux` for Linux or `%APPDATA%\google-chat-linux\` for Windows.
